@@ -42,6 +42,11 @@ ModelImporter:
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
+      name: Black_plastic
+    second: {fileID: 2100000, guid: 46d8dbbf4c335ea3faee146e6ac5a080, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
       name: Bot
     second: {fileID: 2100000, guid: 5ed3b4d7caa52ace0a777fa351391a68, type: 2}
   - first:
@@ -332,6 +337,11 @@ ModelImporter:
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
+      name: Pompe
+    second: {fileID: 2100000, guid: 2428ec29776eec89685dced5b99f15b4, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
       name: Powder Coat (Black)
     second: {fileID: 2100000, guid: 948358321c7faff4d8efc9bd7eaa208d, type: 2}
   - first:
@@ -349,6 +359,11 @@ ModelImporter:
       assembly: UnityEngine.CoreModule
       name: Powder Coat - Rough (Dark Grey)
     second: {fileID: 2100000, guid: 9083ac76b072e0d6a9070a1258a8ed42, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Red_plastic
+    second: {fileID: 2100000, guid: cc595da108b9c64f4bdf3b074e851e2f, type: 2}
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
@@ -512,6 +527,11 @@ ModelImporter:
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
+      name: Succ
+    second: {fileID: 2100000, guid: 5d62881fcf27261d2a5e606fdeb56740, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
       name: Top
     second: {fileID: 2100000, guid: 339ef9b9deeada9e29ac40e463cf1b38, type: 2}
   - first:
@@ -534,6 +554,11 @@ ModelImporter:
       assembly: UnityEngine.CoreModule
       name: Transparent Plastic
     second: {fileID: 2100000, guid: 0d2a238115ee742979089ddf76928afd, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Tube
+    second: {fileID: 2100000, guid: 2c227d234b4704680b5478bcc9dc5509, type: 2}
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
@@ -564,6 +589,66 @@ ModelImporter:
       assembly: UnityEngine.CoreModule
       name: Yellow Metal
     second: {fileID: 2100000, guid: ebf908b87fe8cfb78ac62e2ad026606e, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: mat_0
+    second: {fileID: 2100000, guid: 01c127e47b72ef3fd96e33080d3daec0, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: mat_14
+    second: {fileID: 2100000, guid: 7d999fe5138086ca78e15817fc5776c1, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: mat_15
+    second: {fileID: 2100000, guid: 548f707d8ec24cf3d955c8a136fa9a3b, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: mat_17
+    second: {fileID: 2100000, guid: 528fdedb3aeb4b58ab1eca95cc00238e, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: mat_36
+    second: {fileID: 2100000, guid: 7b6db9856b6dc1ebd9b9f165f7f02341, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: mat_42
+    second: {fileID: 2100000, guid: 25f32cebd4d480e8f84397133e4256d6, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: mat_43
+    second: {fileID: 2100000, guid: 3864627e31a041e57bc2cbd941dbd0cd, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: mat_50
+    second: {fileID: 2100000, guid: 5105a2d7950630b3eabadad5e5810a64, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: mat_51
+    second: {fileID: 2100000, guid: 68327b4be394b24ea92ecdb17d7cbbe7, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: mat_52
+    second: {fileID: 2100000, guid: 8edcea0c40e4a30dbbb0c07b44b28dc5, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: mat_53
+    second: {fileID: 2100000, guid: 3650aba8fd023bb9e8c91709e612d8fb, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: mat_54
+    second: {fileID: 2100000, guid: 9f296336ed17a2db9a0d82ccc553ac05, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0
@@ -599,7 +684,7 @@ ModelImporter:
     addColliders: 0
     useSRGBMaterialColor: 1
     sortHierarchyByName: 1
-    preBakeConvexCollisionMesh: 0
+    preBakeConvexCollisionMesh: 1
     preBakeTriangleCollisionMesh: 0
     importPhysicalCameras: 1
     importVisibility: 1

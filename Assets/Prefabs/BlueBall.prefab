@@ -10,15 +10,15 @@ PrefabInstance:
     m_Modifications:
     - target: {fileID: -8679921383154817045, guid: 8049203fc3ce488cd9fa67578c889268, type: 3}
       propertyPath: m_LocalPosition.x
-      value: 0.097
+      value: 0.032040022
       objectReference: {fileID: 0}
     - target: {fileID: -8679921383154817045, guid: 8049203fc3ce488cd9fa67578c889268, type: 3}
       propertyPath: m_LocalPosition.y
-      value: 0.167
+      value: 0.112999976
       objectReference: {fileID: 0}
     - target: {fileID: -8679921383154817045, guid: 8049203fc3ce488cd9fa67578c889268, type: 3}
       propertyPath: m_LocalPosition.z
-      value: -1.1029999
+      value: -1.176
       objectReference: {fileID: 0}
     - target: {fileID: -8679921383154817045, guid: 8049203fc3ce488cd9fa67578c889268, type: 3}
       propertyPath: m_LocalRotation.w
@@ -97,7 +97,7 @@ Rigidbody:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 7237025794107758437}
   serializedVersion: 5
-  m_Mass: 0.005
+  m_Mass: 0.01
   m_LinearDamping: 0
   m_AngularDamping: 0.05
   m_CenterOfMass: {x: 0, y: 0, z: 0}

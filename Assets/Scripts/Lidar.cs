@@ -14,6 +14,7 @@ public class Lidar : MonoBehaviour
     [SerializeField] private float spinning_frequency_hz = 10f; // Hz
     [SerializeField, Min(1)] private int rays_per_scan = 330;   // rays per full revolution
     [SerializeField] private float sensor_precision_mm = 5f;    // +/- error in mm
+    [SerializeField, Min(0.01f)] private float max_ray_distance_m = 4f; // meters
     [SerializeField] private LayerMask ignore_hitbox_mask;      // hit, drawn, but not measured
     [SerializeField] private LineRenderer lineRenderer;
     private List<Vector3> hit_positions = new List<Vector3>();
@@ -105,13 +106,9 @@ public class Lidar : MonoBehaviour
     /// evenly over 360 degrees, so the scan is a complete, self-consistent
     /// snapshot of the field at this instant.
     ///
-    /// Scans are strictly one shot: each revolution is cast in a single step at
-    /// a single instant and replaces the previous measurements, so no scan is
-    /// ever accumulated from rays captured at different times. That is what
-    /// makes the geometric model exact - every ray in a scan shares one robot
-    /// pose, and the pose the estimator recovers is the pose at the moment of
-    /// the cast. There is no motion distortion and no scan-matching between
-    /// successive scans to account for.
+    /// Each revolution replaces the previous one: the whole scan is cast in a
+    /// single step at a single instant, so every ray shares the same origin and
+    /// orientation.
     /// </summary>
     private void CastScan()
     {
@@ -125,186 +122,7 @@ public class Lidar : MonoBehaviour
             CastRay(i * degrees_per_ray);
         }
 
-        RemoveOccludedRays();
-
         UpdateLineRenderer();
-    }
-
-    /// <summary>
-    /// Drops rays that hit an occluding obstacle rather than a wall, by
-    /// classifying the scan in both directions and removing only the rays that
-    /// both classifications reject.
-    ///
-    /// Walking the scan in bearing order, a sudden drop in range means the beam
-    /// has just landed on something nearer than whatever it was hitting before -
-    /// an obstacle blocking the view. A sudden rise back out means the beam has
-    /// cleared that obstacle's edge. The run of rays between the two is the
-    /// occluded span, and it covers both the obstacle's own front face and the
-    /// shadow it casts behind itself.
-    ///
-    /// The difficulty is deciding which side of a jump is the occluder and which
-    /// is the wall, because that depends on the scan's direction of travel. Walk
-    /// the rays forwards and the run that follows a drop looks occluded; walk
-    /// them backwards and the run that precedes that same drop looks occluded
-    /// instead. A range-only rule cannot tell a real obstacle edge from a convex
-    /// corner of the field itself, where the range legitimately drops with
-    /// nothing occluding it, so a forwards-only rule can eat good corner
-    /// geometry - exactly the features that pin down the pose.
-    ///
-    /// Requiring both directions to agree removes that ambiguity. A ray is
-    /// discarded only when the forwards pass and the backwards pass both place it
-    /// inside an occluded span. At a concave obstacle, both passes agree and it is
-    /// removed. At a convex corner, the two passes disagree, so the geometry is
-    /// kept and the filter stays conservative - it drops less than a
-    /// single-direction rule, and what it does drop is much less likely to be
-    /// genuine wall.
-    ///
-    /// Applied once per scan, before the line renderer runs, so what is drawn and
-    /// what is reported always agree. Thresholds are hardcoded for now. JUMP_MM
-    /// is well above the sensor's own 5 mm range noise, so noise on a flat wall
-    /// is not mistaken for an edge, while a real obstacle edge moves the range by
-    /// hundreds of mm.
-    /// </summary>
-    private void RemoveOccludedRays()
-    {
-        const float JUMP_MM = 50f;
-
-        int count = measurements.Count;
-
-        if (count < 3)
-        {
-            return;
-        }
-
-        // Work in millimetres, since the tolerance is specified that way.
-        float[] ranges_mm = new float[count];
-
-        for (int i = 0; i < count; i++)
-        {
-            ranges_mm[i] = measurements[i].distance * 1000f;
-        }
-
-        // The scan is a closed revolution, so ray count-1 is adjacent to ray 0 in
-        // the world. Walking the array as a plain line therefore misses any
-        // occluded span that straddles the seam, which is exactly the case where
-        // the first and last rays of the scan are on an obstacle.
-        //
-        // The passes below consequently wrap around the ring. Each walks the
-        // cycle once starting from a seed ray assumed unoccluded, then continues
-        // a full lap so every ray is visited after a boundary decision has been
-        // made at least once. The seed is the longest-range ray: it is the one
-        // worst placed to be inside an occluded span, since an occluder can only
-        // bring a range down.
-        int seed = 0;
-
-        for (int i = 1; i < count; i++)
-        {
-            if (ranges_mm[i] > ranges_mm[seed])
-            {
-                seed = i;
-            }
-        }
-
-        // Forward pass: a ray is occluded when the nearest preceding sharp move
-        // was a drop rather than a rise. Starting at the seed and going a full
-        // lap, plus two steps, guarantees the first ray visited after the seed
-        // has inherited a real boundary decision rather than an arbitrary false.
-        bool[] occluded_forward = new bool[count];
-        bool occluded = false;
-
-        for (int step = 1; step <= count + 1; step++)
-        {
-            int i = (seed + step) % count;
-            int previous = (seed + step - 1) % count;
-
-            float delta = ranges_mm[i] - ranges_mm[previous];
-
-            if (delta < -JUMP_MM)
-            {
-                occluded = true;
-            }
-            else if (delta > JUMP_MM)
-            {
-                occluded = false;
-            }
-
-            // The wrap-around steps only exist to settle the state at the seam;
-            // they must not overwrite an already-final classification.
-            if (step <= count)
-            {
-                occluded_forward[i] = occluded;
-            }
-        }
-
-        // Backward pass: the same walk in the opposite direction. Starting from
-        // the other end makes each span's boundary the opposite kind of jump, so
-        // the two passes disagree wherever a jump is not a real occlusion.
-        bool[] occluded_backward = new bool[count];
-        occluded = false;
-
-        for (int step = 1; step <= count + 1; step++)
-        {
-            int i = (seed - step + count * 2) % count;
-            int previous = (seed - step + 1 + count * 2) % count;
-
-            float delta = ranges_mm[i] - ranges_mm[previous];
-
-            if (delta < -JUMP_MM)
-            {
-                occluded = true;
-            }
-            else if (delta > JUMP_MM)
-            {
-                occluded = false;
-            }
-
-            if (step <= count)
-            {
-                occluded_backward[i] = occluded;
-            }
-        }
-
-        // Keep a ray unless both passes agree that it is occluded.
-        bool[] keep = new bool[count];
-
-        for (int i = 0; i < count; i++)
-        {
-            keep[i] = !(occluded_forward[i] && occluded_backward[i]);
-        }
-
-        // Rebuild both parallel lists from the surviving rays, so the drawn
-        // points and the reported measurements cannot drift apart.
-        int write = 0;
-
-        for (int i = 0; i < count; i++)
-        {
-            if (!keep[i])
-            {
-                continue;
-            }
-
-            if (write != i)
-            {
-                measurements[write] = measurements[i];
-
-                if (i < hit_positions.Count)
-                {
-                    hit_positions[write] = hit_positions[i];
-                }
-            }
-
-            write++;
-        }
-
-        if (write < measurements.Count)
-        {
-            measurements.RemoveRange(write, measurements.Count - write);
-        }
-
-        if (write < hit_positions.Count)
-        {
-            hit_positions.RemoveRange(write, hit_positions.Count - write);
-        }
     }
 
     private void CastRay(float angle_degrees)
@@ -315,44 +133,45 @@ public class Lidar : MonoBehaviour
             ? transform.parent.TransformDirection(spin * Vector3.forward)
             : spin * transform.forward;
 
-        float distance = 100f;
-        bool ignored = false;
-
-        if (Physics.Raycast(origin, direction, out RaycastHit hit, 100f))
+        // A ray that reaches the maximum range without hitting anything is not a
+        // return, so it is discarded rather than recorded at the max distance.
+        if (!Physics.Raycast(origin, direction, out RaycastHit hit, max_ray_distance_m, ~0, QueryTriggerInteraction.Ignore))
         {
-            distance = hit.distance;
-            ignored = (ignore_hitbox_mask.value & (1 << hit.collider.gameObject.layer)) != 0;
+            return;
         }
+
+        float distance = hit.distance;
+        bool ignored = (ignore_hitbox_mask.value & (1 << hit.collider.gameObject.layer)) != 0;
 
         // Randomise the measured distance with Gaussian noise whose standard
         // deviation is sensor_precision_mm. A uniform draw over
         // +/- sensor_precision_mm has standard deviation precision/sqrt(3), so
         // it would misrepresent a real sensor: distance noise is the sum of
         // many small independent effects and is therefore bell shaped, not
-        // flat. Matching the estimator's Gaussian likelihood to the noise the
-        // simulator actually injects keeps the two consistent and stops the
-        // model from being systematically over- or under-confident.
+        // flat. Matching that distribution keeps the simulation physically
+        // faithful.
         //
         // Gaussian tails are unbounded, so the result is clamped to the
-        // physically sensible range instead of allowing a negative range.
+        // physically sensible range instead of allowing a negative range or one
+        // beyond the sensor's maximum reach.
         float noise_m = Gaussian(sensor_precision_mm) * 0.001f;
-        float measured_distance = Mathf.Clamp(distance + noise_m, 0f, 100f);
+        float measured_distance = Mathf.Clamp(distance + noise_m, 0f, max_ray_distance_m);
+
+        // Every hit is drawn, including the hitboxes ignored for measurement.
+        hit_positions.Add(origin + direction * measured_distance);
 
         // Ignored hitboxes are drawn but never reported as a measurement.
         if (!ignored)
-        {        
-            hit_positions.Add(origin + direction * measured_distance);
-
-            // Reported in the consumer's frame: X forward, Y left, angles CCW,
-            // which is the opposite sense to Unity's yaw about +Y.
-            measurements.Add(new Measurement { angle = -angle_degrees, distance = measured_distance });
+        {
+            measurements.Add(new Measurement { angle = angle_degrees, distance = measured_distance });
         }
     }
 
     private void UpdateLineRenderer()
     {
-        if (hit_positions.Count < 2)
+        if (hit_positions.Count == 0)
         {
+            lineRenderer.positionCount = 0;
             return;
         }
 

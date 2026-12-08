@@ -1,7 +1,5 @@
-using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.InputSystem;
-using UnityEngine.UI;
 
 [System.Serializable]
 public struct Pos
@@ -14,157 +12,92 @@ public struct Pos
 public class Robot : MonoBehaviour
 {
     [SerializeField] private Lidar lidar;
-    [SerializeField] private Pos lidar_offset;
-
-    [Header("Simulated odometry noise")]
-    [SerializeField, Range(0f, 500f)] private float position_noise_mm = 0f;
-    [SerializeField, Range(0f, 45f)] private float angle_noise_deg = 0f;
 
     [Header("Controls")]
-    [SerializeField] private float movement_speed = 2f;
-    [SerializeField] private float rotation_speed = 90f;
+    [SerializeField] private float movement_speed = 2f;         // m/s
+    [SerializeField] private float movement_acceleration = 10f;  // m/s^2
+    [SerializeField] private float rotation_speed = 90f;         // deg/s
+    [SerializeField] private float rotation_acceleration = 360f; // deg/s^2
 
-    [Header("HUD")]
-    [SerializeField] private Text positionnement_text;
+    private Rigidbody rb;
 
     private InputAction move_action;
     private InputAction rotate_action;
 
-    private int positionnement_total;
-    private int positionnement_fails;
+    private void Awake()
+    {
+        rb = GetComponent<Rigidbody>();
+    }
 
-    private float residual_x_mm;
-    private float residual_y_mm;
-    private float residual_a_deg;
-
-    void Start()
+    private void Start()
     {
         move_action = InputSystem.actions.FindAction("Player/Move");
         rotate_action = InputSystem.actions.FindAction("Player/Rotate");
-
-        UpdatePositionnementText();
     }
 
-    void FixedUpdate()
+    private void FixedUpdate()
     {
-        HandleControls();        
+        HandleControls();
     }
 
-    void Update()
+    private void Update()
     {
-        if (lidar == null)
+        if (lidar != null)
         {
-            return;
-        }
-
-        if (lidar.UpdateLidar())
-        {
-            // Frame conversion: Unity yaw turns clockwise about +Y, while the
-            // estimator works CCW with 0 deg along +X and 90 deg along +Y.
-            // Negating yaw moves into that frame; unity_x is estimator X and
-            // unity_z is estimator Y.
-            float unity_yaw = transform.eulerAngles.y;
-
-            // A full scan has just been produced: lidar.measurements is ready.
-
-            // A "fail" is any scan the estimator could not place reliably: either
-            // it rejected the scan outright, or the residual left over is larger
-            // than the tolerance used to warn below.
-            positionnement_total++;
-            Pos approximate_position = new Pos
-            {
-                pos_x = transform.position.x * 1000f + Random.Range(-position_noise_mm, position_noise_mm),
-                pos_y = transform.position.z * 1000f + Random.Range(-position_noise_mm, position_noise_mm),
-                pos_a = -unity_yaw + Random.Range(-angle_noise_deg, angle_noise_deg),
-            };
-
-            Pos estimated_position = EstimatePosition(approximate_position, lidar.measurements, lidar_offset);
-
-            // Ground truth in the estimator's frame, for measuring the residual.
-            Pos real_position = new Pos
-            {
-                pos_x = transform.position.x * 1000f,
-                pos_y = transform.position.z * 1000f,
-                pos_a = -unity_yaw,
-            };
-
-            float residual_x = estimated_position.pos_x - real_position.pos_x;
-            float residual_y = estimated_position.pos_y - real_position.pos_y;
-            float residual_a = estimated_position.pos_a - real_position.pos_a;
-
-            float residual_distance = Mathf.Sqrt(residual_x * residual_x + residual_y * residual_y);
-
-            residual_x_mm = residual_x;
-            residual_y_mm = residual_y;
-            residual_a_deg = residual_a;
-            UpdatePositionnementText();
-
-            // --- Diagnostic record -------------------------------------------
-            // The score at the ground-truth pose, against the score at the pose
-            // the search returned. A positive gap means the truth scored better,
-            // so the search stopped short of a peak it could have reached and the
-            // schedule is at fault; a non-positive gap means the returned pose was
-            // the best available and the objective itself is biased, which no
-            // search change can fix.
-            float score_at_truth = PosEstimator.ScoreAt(lidar.measurements, real_position, lidar_offset);
-            float score_gap = score_at_truth - PosEstimator.LastBestScore;
-
-            // Kept for inspection in the debugger: the failure counters and the
-            // score comparison are the evidence trail if the residual regresses.
-            _ = score_gap;
-
-            if (PosEstimator.LastEstimateWasRejected || residual_distance > 5f || Mathf.Abs(residual_a) > 0.5f)
-            {
-                positionnement_fails++;
-            }
-
-            lidar.BeginSweep();
+            lidar.UpdateLidar();
         }
     }
 
     /// <summary>
-    /// Shows how many positionnement attempts failed out of the total attempted,
-    /// the ground-truth residual of the latest estimate, and how long that
-    /// estimate took.
-    ///
-    /// The timing is read from PosEstimator's diagnostics rather than measured
-    /// here, so it covers the estimate itself and excludes the surrounding frame
-    /// work. It is the same figure the warning log reports.
-    /// </summary>
-    private void UpdatePositionnementText()
-    {
-        if (positionnement_text == null)
-        {
-            return;
-        }
-
-        positionnement_text.text =
-            $"Fails: {positionnement_fails}/{positionnement_total}\n" +
-            $"Residual: ({residual_x_mm:F1}, {residual_y_mm:F1}) mm, {residual_a_deg:F2} deg\n" +
-            $"Time: {PosEstimator.LastEstimateMs:F1} ms " +
-            $"({PosEstimator.LastSweepCount} sweeps)";
-    }
-
-    /// <summary>
-    /// Moves the robot with WASD (Player/Move) and rotates it with Q/E (Player/Rotate).
+    /// Drives the robot's Rigidbody with WASD (Player/Move) and Q/E
+    /// (Player/Rotate) by accelerating towards a target velocity rather than
+    /// setting it, so speed builds up and bleeds off at a finite rate.
     /// </summary>
     private void HandleControls()
     {
-        Vector2 move = move_action != null ? move_action.ReadValue<Vector2>() : Vector2.zero;
+        if (rb == null)
+        {
+            return;
+        }
 
-        Vector3 translation = new Vector3(-move.y, 0f, move.x) * (movement_speed * Time.deltaTime);
-        transform.Translate(translation, Space.World);
+        KeepUpright();
+
+        Vector2 move = move_action != null ? move_action.ReadValue<Vector2>() : Vector2.zero;
+        Vector3 target_velocity = new Vector3(-move.y, 0f, move.x) * movement_speed;
+        Vector3 planar_velocity = new Vector3(rb.linearVelocity.x, 0f, rb.linearVelocity.z);
+
+        // The acceleration needed to hit the target velocity this step is
+        // (target - current) / dt; clamp its magnitude to the robot's drive
+        // limit so it cannot change speed instantaneously.
+        Vector3 desired_acceleration = (target_velocity - planar_velocity) / Time.fixedDeltaTime;
+        Vector3 acceleration = Vector3.ClampMagnitude(desired_acceleration, movement_acceleration);
+        rb.AddForce(acceleration, ForceMode.Acceleration);
 
         float turn = rotate_action != null ? rotate_action.ReadValue<float>() : 0f;
+        float target_angular_velocity = turn * rotation_speed * Mathf.Deg2Rad;
+        float angular_acceleration_limit = rotation_acceleration * Mathf.Deg2Rad;
 
-        transform.Rotate(0f, turn * rotation_speed * Time.deltaTime, 0f, Space.World);
+        float desired_angular_acceleration =
+            (target_angular_velocity - rb.angularVelocity.y) / Time.fixedDeltaTime;
+        float angular_acceleration =
+            Mathf.Clamp(desired_angular_acceleration, -angular_acceleration_limit, angular_acceleration_limit);
+        rb.AddTorque(Vector3.up * angular_acceleration, ForceMode.Acceleration);
     }
 
     /// <summary>
-    /// Refines the robot's position using the latest lidar scan.
+    /// Cancels any pitch/roll so the robot only yaws about world Y.
+    ///
+    /// Rigidbody rotation constraints are applied in the body's inertia space
+    /// (relative to Rigidbody.inertiaTensorRotation), not world space. This
+    /// robot's inertia tensor is implicit and derived from its compound mesh
+    /// colliders, so its inertia frame is tilted relative to the world and
+    /// FreezeRotationX/Z does not correspond to the world axes. A world-up
+    /// torque can therefore still tip the body, so the orientation and angular
+    /// velocity are projected back onto the yaw axis here.
     /// </summary>
-    public Pos EstimatePosition(Pos approximate_position, List<Lidar.Measurement> measurements, Pos lidar_offset)
+    private void KeepUpright()
     {
-        return PosEstimator.EstimatePosition(approximate_position, measurements, lidar_offset);
+        rb.rotation = Quaternion.Euler(0f, rb.rotation.eulerAngles.y, 0f);
+        rb.angularVelocity = new Vector3(0f, rb.angularVelocity.y, 0f);
     }
 }
