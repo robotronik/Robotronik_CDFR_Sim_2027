@@ -12,7 +12,9 @@ using UnityEngine.Rendering;
 ///
 /// The projection is widened rather than the field of view, so the camera's
 /// "Field of View" property (and anything reading it, such as the capture
-/// script's metadata) keeps reporting the real lens's nominal value.
+/// script's metadata) keeps reporting the real lens's nominal value. It must
+/// still match the intrinsics, because the projection comes from it: vertical
+/// FOV = 2 * atan(output height / 2 / fy).
 /// </summary>
 [RequireComponent(typeof(Camera))]
 public class LensDistortionCamera : MonoBehaviour
@@ -25,26 +27,32 @@ public class LensDistortionCamera : MonoBehaviour
     [SerializeField] private Material lens_material;
 
     [Header("Render")]
-    [Tooltip("How much wider the source render is. Must exceed the largest source radius the distortion asks for (~1.35 for k1 = -0.116).")]
+    [Tooltip("How much wider the source render is. Must exceed the largest source radius the distortion asks for (~1.37 for these coefficients).")]
     [Range(1.0f, 2.0f)]
     [SerializeField] private float overscan = 1.4f;
 
+    [Tooltip("MSAA samples for the overscanned source render. Global MSAA settings do not apply to this intermediate texture.")]
+    [Range(1, 8)]
+    [SerializeField] private int source_msaa = 4;
+
+    // Intrinsics from the CDFR2027-Mat-Vision dataset pilot-2026-12-10
+    // (intrinsics.json, CALIB_RATIONAL_MODEL, rms 0.30 px).
     [Header("OpenCV intrinsics (output image, pixels)")]
-    [SerializeField] private float fx = 631.57f;
-    [SerializeField] private float fy = 630.68f;
-    [SerializeField] private float cx = 952.97f;
-    [SerializeField] private float cy = 592.46f;
+    [SerializeField] private float fx = 607.0326f;
+    [SerializeField] private float fy = 603.7061f;
+    [SerializeField] private float cx = 987.1776f;
+    [SerializeField] private float cy = 504.6218f;
 
     [Tooltip("k1, k2, p1, p2")]
-    [SerializeField] private Vector4 k12p12 = new Vector4(-0.1159f, 0.0176f, 0.0012f, -0.0002f);
+    [SerializeField] private Vector4 k12p12 = new Vector4(0.07400165f, 0.6157799f, -0.00013662237f, -0.00065846216f);
 
-    [Tooltip("Leave at 0. The fitted k3 (+-0.0013) folds the polynomial back near the frame corners, " +
-             "so those pixels have no preimage and the render cannot be filled.")]
-    [SerializeField] private float k3 = 0f;
+    [Tooltip("k3, k4, k5, k6 (rational denominator, as fitted by OpenCV's CALIB_RATIONAL_MODEL)")]
+    [SerializeField] private Vector4 k3456 = new Vector4(0.06563517f, 0.07720162f, 0.5890681f, 0.10514435f);
 
     private Camera cam;
     private RenderTexture source;
     private Matrix4x4 base_projection;
+    private Vector2 source_focal;
 
     private void OnEnable()
     {
@@ -64,6 +72,7 @@ public class LensDistortionCamera : MonoBehaviour
             output_texture.format)
         {
             name = "LensDistortionSource",
+            antiAliasing = Mathf.Max(1, source_msaa),
         };
         source.Create();
         cam.targetTexture = source;
@@ -71,6 +80,13 @@ public class LensDistortionCamera : MonoBehaviour
         // Captured after the target is set, because the target drives the aspect
         // ratio the projection was built for.
         base_projection = cam.projectionMatrix;
+
+        // The projection's focal length in output pixels. Unity's perspective
+        // matrix is square-pixel, so it comes from a single term; it is not the
+        // calibrated fx/fy, which differ slightly.
+        source_focal = new Vector2(
+            0.5f * output_texture.width * base_projection.m00,
+            0.5f * output_texture.height * base_projection.m11);
 
         RenderPipelineManager.beginCameraRendering += WidenProjection;
         RenderPipelineManager.endCameraRendering += Distort;
@@ -128,10 +144,11 @@ public class LensDistortionCamera : MonoBehaviour
 
         lens_material.SetTexture("_MainTex", source);
         lens_material.SetVector("_Dist", k12p12);
-        lens_material.SetFloat("_K3", k3);
+        lens_material.SetVector("_K3K6", k3456);
         lens_material.SetVector("_OutIntr", new Vector4(fx, fy, cx, cy));
         lens_material.SetVector("_OutSize", new Vector4(output_texture.width, output_texture.height, 0f, 0f));
         lens_material.SetVector("_SrcSize", new Vector4(source.width, source.height, 0f, 0f));
+        lens_material.SetVector("_SrcFocal", new Vector4(source_focal.x, source_focal.y, 0f, 0f));
 
         Graphics.Blit(source, output_texture, lens_material);
     }
