@@ -1,29 +1,30 @@
 using UnityEngine;
 
 /// <summary>
-/// Grabs a stone that enters the suction cup's trigger.
+/// Fakes a grab when a stone enters the suction cup's trigger.
 ///
-/// While held, the stone is parented to this suction cup and pinned to a fixed
-/// local position, so it travels with the cup exactly. The grab is limited to
-/// one stone at a time; releasing drops it back into the world.
+/// Each cup owns a stone already parented to it, disabled at rest. On contact
+/// the world stone is erased and that child is enabled, so the held stone rides
+/// with the cup without reparenting the real stone. The grab is limited to one
+/// stone at a time; releasing hides the child again.
 /// </summary>
 [RequireComponent(typeof(Collider))]
 public class SuctionCup : MonoBehaviour
 {
     [SerializeField] private string grab_tag = "Stone";
 
-    [Tooltip("Local position the stone is pinned to while held.")]
+    [Tooltip("The stone child shown while this cup holds a stone. Disabled at rest.")]
+    [SerializeField] private Transform held_stone;
+
+    [Tooltip("Local position the held stone child is pinned to.")]
     [SerializeField] private Vector3 grab_local_position = Vector3.zero;
 
-    [Tooltip("Local rotation the stone is pinned to while held.")]
+    [Tooltip("Local rotation the held stone child is pinned to.")]
     [SerializeField] private Vector3 grab_local_euler_angles = Vector3.zero;
 
-    private GameObject held_stone;
-    private Rigidbody held_body;
-    private bool held_was_kinematic;
-
-    /// <summary>The stone currently held, or null when the cup is empty.</summary>
-    public GameObject HeldStone => held_stone;
+    /// <summary>The stone currently shown as held, or null when the cup is empty.</summary>
+    public GameObject HeldStone =>
+        held_stone != null && held_stone.gameObject.activeSelf ? held_stone.gameObject : null;
 
     private void Reset()
     {
@@ -31,9 +32,52 @@ public class SuctionCup : MonoBehaviour
         GetComponent<Collider>().isTrigger = true;
     }
 
+    private void Awake()
+    {
+        if (held_stone == null)
+        {
+            held_stone = FindChildStone();
+        }
+
+        if (held_stone == null)
+        {
+            return;
+        }
+
+        held_stone.localPosition = grab_local_position;
+        held_stone.localRotation = Quaternion.Euler(grab_local_euler_angles);
+        held_stone.localScale = Divide(Vector3.one, transform.lossyScale);
+
+        // The fake stone is visual only: a kinematic body cannot be pushed by
+        // the cup's motion and a disabled collider cannot trigger the other cups.
+        foreach (Rigidbody body in held_stone.GetComponentsInChildren<Rigidbody>(true))
+        {
+            body.isKinematic = true;
+            body.useGravity = false;
+        }
+        foreach (Collider collider in held_stone.GetComponentsInChildren<Collider>(true))
+        {
+            collider.enabled = false;
+        }
+
+        held_stone.gameObject.SetActive(false);
+    }
+
+    private Transform FindChildStone()
+    {
+        foreach (Transform child in GetComponentsInChildren<Transform>(true))
+        {
+            if (child != transform && child.CompareTag(grab_tag))
+            {
+                return child;
+            }
+        }
+        return null;
+    }
+
     private void OnTriggerEnter(Collider other)
     {
-        if (held_stone != null)
+        if (held_stone == null || held_stone.gameObject.activeSelf)
         {
             return;
         }
@@ -48,31 +92,16 @@ public class SuctionCup : MonoBehaviour
 
     private void Grab(GameObject stone)
     {
-        held_stone = stone;
-
-        held_body = stone.GetComponent<Rigidbody>();
-        if (held_body != null)
+        if (!stone.activeInHierarchy)
         {
-            held_was_kinematic = held_body.isKinematic;
-
-            // A dynamic body parented to a moving transform makes the solver
-            // see a huge step each frame, which explodes the simulation. Make
-            // it kinematic so it rides along, while keeping its collider active.
-            held_body.linearVelocity = Vector3.zero;
-            held_body.angularVelocity = Vector3.zero;
-            held_body.isKinematic = true;
+            return;
         }
 
-        Transform stone_transform = stone.transform;
+        // Erase the world stone; the pre-placed child takes its place on the cup.
+        stone.SetActive(false);
+        Destroy(stone);
 
-        // Keep the stone's current world size. Reparenting without this would
-        // apply the cup's scale on top of the stone's own, visibly resizing it.
-        Vector3 world_scale = stone_transform.lossyScale;
-
-        stone_transform.SetParent(transform, true);
-        stone_transform.localPosition = grab_local_position;
-        stone_transform.localRotation = Quaternion.Euler(grab_local_euler_angles);
-        stone_transform.localScale = Divide(world_scale, transform.lossyScale);
+        held_stone.gameObject.SetActive(true);
     }
 
     /// <summary>Component-wise division that leaves a component untouched when the divisor is zero.</summary>
@@ -84,22 +113,12 @@ public class SuctionCup : MonoBehaviour
             Mathf.Approximately(denominator.z, 0f) ? numerator.z : numerator.z / denominator.z);
     }
 
-    /// <summary>Releases the currently held stone, if any, back into the world.</summary>
+    /// <summary>Releases the currently held stone, if any.</summary>
     public void Release()
     {
-        if (held_stone == null)
+        if (held_stone != null)
         {
-            return;
+            held_stone.gameObject.SetActive(false);
         }
-
-        if (held_body != null)
-        {
-            held_body.isKinematic = held_was_kinematic;
-        }
-
-        held_stone.transform.SetParent(null, true);
-
-        held_stone = null;
-        held_body = null;
     }
 }
