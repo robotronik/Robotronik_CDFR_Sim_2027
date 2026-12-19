@@ -31,8 +31,17 @@ public class Robot : MonoBehaviour
 
     private void Start()
     {
-        move_action = InputSystem.actions.FindAction("Player/Move");
-        rotate_action = InputSystem.actions.FindAction("Player/Rotate");
+        // Project-wide actions can end up disabled in a player build (they are
+        // meant to be auto-enabled during Input System startup). Enable them
+        // explicitly here so the drive also works in the built executable.
+        if (InputSystem.actions != null)
+        {
+            InputSystem.actions.Enable();
+            move_action = InputSystem.actions.FindAction("Player/Move");
+            rotate_action = InputSystem.actions.FindAction("Player/Rotate");
+        }
+        move_action?.Enable();
+        rotate_action?.Enable();
     }
 
     private void FixedUpdate()

@@ -1,21 +1,23 @@
-using System.Collections;
+using System;
 using UnityEngine;
-using UnityEngine.Networking;
 using UnityEngine.UI;
 
 /// <summary>
-/// Builds Start / Pause / Stop buttons on the scene Canvas and forwards them to
-/// the Action Simulator's REST API (/sim/start, /sim/pause, /sim/stop).
+/// Builds Start / Pause / Stop / team-color buttons on the scene Canvas and
+/// forwards them to the embedded Action Simulator.
 /// </summary>
 public class SimulationControls : MonoBehaviour
 {
-    [SerializeField] private RestApiSync api;
-    [SerializeField] private string fallback_base_url = "http://localhost:8080";
-
     private const float ButtonWidth = 140f;
+    private const float TeamButtonWidth = 190f;
     private const float ButtonHeight = 48f;
     private const float Spacing = 10f;
     private const float Margin = 20f;
+
+    private Image team_image;
+    private Text team_text;
+    private int displayed_color = -1;
+    private bool native_missing;
 
     private void Start()
     {
@@ -27,9 +29,80 @@ public class SimulationControls : MonoBehaviour
         }
 
         RectTransform row = CreateRow(canvas.transform);
-        CreateButton(row, "Start", new Color(0.16f, 0.55f, 0.25f), 0, () => Send("start"));
-        CreateButton(row, "Pause", new Color(0.68f, 0.52f, 0.12f), 1, () => Send("pause"));
-        CreateButton(row, "Stop", new Color(0.62f, 0.18f, 0.18f), 2, () => Send("stop"));
+        CreateButton(row, "Start", new Color(0.16f, 0.55f, 0.25f), 0, ButtonWidth, () => Send("start"));
+        CreateButton(row, "Pause", new Color(0.68f, 0.52f, 0.12f), 1, ButtonWidth, () => Send("pause"));
+        CreateButton(row, "Stop", new Color(0.62f, 0.18f, 0.18f), 2, ButtonWidth, () => Send("stop"));
+
+        Button team_button = CreateButton(
+            row,
+            "Team: BLUE",
+            new Color(0.12f, 0.35f, 0.72f),
+            3,
+            TeamButtonWidth,
+            ToggleTeam);
+        team_image = team_button.targetGraphic as Image;
+        team_text = team_button.GetComponentInChildren<Text>();
+        RefreshTeamButton();
+    }
+
+    private void Update()
+    {
+        if (team_text == null || native_missing)
+        {
+            return;
+        }
+        try
+        {
+            if (SimNative.sim_embed_get_info(out SimNative.SimRobotInfo info) != 0 &&
+                info.color_team != displayed_color)
+            {
+                displayed_color = info.color_team;
+                RefreshTeamButton();
+            }
+        }
+        catch (Exception)
+        {
+            native_missing = true;
+        }
+    }
+
+    private void ToggleTeam()
+    {
+        int next = displayed_color == 1 ? 2 : 1;
+        try
+        {
+            SimNative.sim_embed_set_robot_color(next);
+            displayed_color = next;
+            RefreshTeamButton();
+        }
+        catch (Exception exception)
+        {
+            native_missing = true;
+            Debug.LogWarning($"SimulationControls: team toggle failed: {exception.Message}");
+        }
+    }
+
+    private void RefreshTeamButton()
+    {
+        if (team_text == null || team_image == null)
+        {
+            return;
+        }
+        switch (displayed_color)
+        {
+            case 1:
+                team_text.text = "Team: BLUE";
+                team_image.color = new Color(0.12f, 0.35f, 0.72f);
+                break;
+            case 2:
+                team_text.text = "Team: YELLOW";
+                team_image.color = new Color(0.82f, 0.62f, 0.10f);
+                break;
+            default:
+                team_text.text = "Team: ...";
+                team_image.color = new Color(0.35f, 0.35f, 0.35f);
+                break;
+        }
     }
 
     private static RectTransform CreateRow(Transform parent)
@@ -41,11 +114,19 @@ public class SimulationControls : MonoBehaviour
         rt.anchorMax = new Vector2(0f, 0f);
         rt.pivot = new Vector2(0f, 0f);
         rt.anchoredPosition = new Vector2(Margin, Margin);
-        rt.sizeDelta = new Vector2(ButtonWidth * 3f + Spacing * 2f, ButtonHeight);
+        rt.sizeDelta = new Vector2(
+            ButtonWidth * 3f + TeamButtonWidth + Spacing * 3f,
+            ButtonHeight);
         return rt;
     }
 
-    private static void CreateButton(RectTransform parent, string label, Color color, int index, System.Action onClick)
+    private static Button CreateButton(
+        RectTransform parent,
+        string label,
+        Color color,
+        int index,
+        float width,
+        Action onClick)
     {
         GameObject go = new GameObject(label + "Button", typeof(RectTransform));
         RectTransform rt = go.GetComponent<RectTransform>();
@@ -54,7 +135,7 @@ public class SimulationControls : MonoBehaviour
         rt.anchorMax = new Vector2(0f, 0f);
         rt.pivot = new Vector2(0f, 0f);
         rt.anchoredPosition = new Vector2(index * (ButtonWidth + Spacing), 0f);
-        rt.sizeDelta = new Vector2(ButtonWidth, ButtonHeight);
+        rt.sizeDelta = new Vector2(width, ButtonHeight);
 
         Image image = go.AddComponent<Image>();
         image.color = color;
@@ -74,12 +155,13 @@ public class SimulationControls : MonoBehaviour
         Text text = textGo.AddComponent<Text>();
         text.font = LoadFont();
         text.text = label;
-        text.fontSize = 22;
+        text.fontSize = 20;
         text.alignment = TextAnchor.MiddleCenter;
         text.color = Color.white;
         text.raycastTarget = false;
         text.horizontalOverflow = HorizontalWrapMode.Overflow;
         text.verticalOverflow = VerticalWrapMode.Overflow;
+        return button;
     }
 
     private static Font LoadFont()
@@ -90,34 +172,26 @@ public class SimulationControls : MonoBehaviour
         return font;
     }
 
-    private string ResolveBaseUrl()
+    private static void Send(string command)
     {
-        if (api == null)
-            api = FindAnyObjectByType<RestApiSync>();
-        string url = api != null ? api.BaseUrl : fallback_base_url;
-        return string.IsNullOrEmpty(url) ? null : url.TrimEnd('/');
-    }
-
-    private void Send(string command)
-    {
-        string root = ResolveBaseUrl();
-        if (root == null)
+        try
         {
-            Debug.LogWarning("SimulationControls: no simulator base URL configured.");
-            return;
+            switch (command)
+            {
+                case "start":
+                    SimNative.sim_embed_start();
+                    break;
+                case "pause":
+                    SimNative.sim_embed_pause();
+                    break;
+                case "stop":
+                    SimNative.sim_embed_stop();
+                    break;
+            }
         }
-        StartCoroutine(PostCommand(root + "/sim/" + command));
-    }
-
-    private IEnumerator PostCommand(string url)
-    {
-        using (UnityWebRequest request = new UnityWebRequest(url, UnityWebRequest.kHttpVerbPOST))
+        catch (Exception exception)
         {
-            request.downloadHandler = new DownloadHandlerBuffer();
-            request.timeout = 5;
-            yield return request.SendWebRequest();
-            if (request.result != UnityWebRequest.Result.Success)
-                Debug.LogWarning($"SimulationControls: POST {url} failed: {request.error}");
+            Debug.LogWarning($"SimulationControls: {command} failed: {exception.Message}");
         }
     }
 }

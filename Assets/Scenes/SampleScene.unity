@@ -15935,7 +15935,7 @@ PrefabInstance:
     m_Modifications:
     - target: {fileID: 1016055127206526326, guid: b7e98e3ba84576b419643836700800df, type: 3}
       propertyPath: m_IsActive
-      value: 0
+      value: 1
       objectReference: {fileID: 0}
     - target: {fileID: 2105049441712063083, guid: b7e98e3ba84576b419643836700800df, type: 3}
       propertyPath: k3456.w
@@ -15991,7 +15991,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 4175912186066704716, guid: b7e98e3ba84576b419643836700800df, type: 3}
       propertyPath: m_IsActive
-      value: 0
+      value: 1
       objectReference: {fileID: 0}
     - target: {fileID: 5391858605549155745, guid: b7e98e3ba84576b419643836700800df, type: 3}
       propertyPath: m_Name
@@ -16047,7 +16047,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 8388520294920924229, guid: b7e98e3ba84576b419643836700800df, type: 3}
       propertyPath: m_IsActive
-      value: 0
+      value: 1
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
@@ -16272,7 +16272,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 7481249595878757351, guid: 9bb2a3872badbfef585065db55a5116d, type: 3}
       propertyPath: m_LocalPosition.x
-      value: 0.013
+      value: -0
       objectReference: {fileID: 0}
     - target: {fileID: 7481249595878757351, guid: 9bb2a3872badbfef585065db55a5116d, type: 3}
       propertyPath: m_LocalPosition.y
@@ -16280,11 +16280,11 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 7481249595878757351, guid: 9bb2a3872badbfef585065db55a5116d, type: 3}
       propertyPath: m_LocalPosition.z
-      value: 1.248
+      value: 0.516
       objectReference: {fileID: 0}
     - target: {fileID: 7481249595878757351, guid: 9bb2a3872badbfef585065db55a5116d, type: 3}
       propertyPath: m_LocalRotation.w
-      value: 0.8948176
+      value: 0.7071068
       objectReference: {fileID: 0}
     - target: {fileID: 7481249595878757351, guid: 9bb2a3872badbfef585065db55a5116d, type: 3}
       propertyPath: m_LocalRotation.x
@@ -16292,7 +16292,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 7481249595878757351, guid: 9bb2a3872badbfef585065db55a5116d, type: 3}
       propertyPath: m_LocalRotation.y
-      value: -0.44643202
+      value: -0.7071068
       objectReference: {fileID: 0}
     - target: {fileID: 7481249595878757351, guid: 9bb2a3872badbfef585065db55a5116d, type: 3}
       propertyPath: m_LocalRotation.z
@@ -16304,7 +16304,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 7481249595878757351, guid: 9bb2a3872badbfef585065db55a5116d, type: 3}
       propertyPath: m_LocalEulerAnglesHint.y
-      value: -53.03
+      value: -90
       objectReference: {fileID: 0}
     - target: {fileID: 7481249595878757351, guid: 9bb2a3872badbfef585065db55a5116d, type: 3}
       propertyPath: m_LocalEulerAnglesHint.z
@@ -16347,7 +16347,7 @@ GameObject:
   - component: {fileID: 8800000000000000104}
   - component: {fileID: 8800000000000000105}
   m_Layer: 0
-  m_Name: RestApiSync
+  m_Name: SimSync
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
@@ -16379,10 +16379,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: b6c792f488ee4b6d9126589d736bc5e9, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::RestApiSync
-  base_url: http://localhost:8080
-  poll_interval: 0.1
-  request_timeout: 2
+  m_EditorClassIdentifier: Assembly-CSharp::SimSync
   robot: {fileID: 8800000000000000101}
   opponent: {fileID: 8800000000000000102}
   robot_name: Robot
@@ -16474,10 +16471,6 @@ MonoBehaviour:
   stone_base_height: 0.055
   stone_height_step: 0.11
   freeze_physics: 1
-  extrapolate_robot: 1
-  robot_stale_timeout: 0.75
-  robot_max_speed: 3
-  robot_max_angular_speed: 720
 --- !u!114 &8800000000000000200
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -16490,8 +16483,6 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: ee3e003d5a5a43a2a3c6fe49b3a57dd0, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::SimulationControls
-  api: {fileID: 8800000000000000105}
-  fallback_base_url: http://localhost:8080
 --- !u!1660057539 &9223372036854775807
 SceneRoots:
   m_ObjectHideFlags: 0
