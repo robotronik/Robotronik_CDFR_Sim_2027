@@ -15935,7 +15935,7 @@ PrefabInstance:
     m_Modifications:
     - target: {fileID: 1016055127206526326, guid: b7e98e3ba84576b419643836700800df, type: 3}
       propertyPath: m_IsActive
-      value: 1
+      value: 0
       objectReference: {fileID: 0}
     - target: {fileID: 2105049441712063083, guid: b7e98e3ba84576b419643836700800df, type: 3}
       propertyPath: k3456.w
@@ -16047,7 +16047,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 8388520294920924229, guid: b7e98e3ba84576b419643836700800df, type: 3}
       propertyPath: m_IsActive
-      value: 1
+      value: 0
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []

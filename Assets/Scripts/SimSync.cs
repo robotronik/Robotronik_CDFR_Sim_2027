@@ -77,6 +77,9 @@ public class SimSync : MonoBehaviour
     private bool[] suction_cup_was_enabled;
     private bool[] suction_collider_was_enabled;
     private bool suction_cups_disabled;
+    private Robot[] drive_scripts;
+    private bool[] drive_script_was_enabled;
+    private bool drive_scripts_disabled;
 
     private void Awake()
     {
@@ -89,6 +92,9 @@ public class SimSync : MonoBehaviour
 
     private void OnEnable()
     {
+        ReleaseControl();
+        ResolveLinks();
+        PrepareVisualisation();
         native_failed = false;
         if (!native_created)
         {
@@ -142,6 +148,7 @@ public class SimSync : MonoBehaviour
 
     private void OnDisable()
     {
+        ReleaseControl();
         if (!native_created)
         {
             return;
@@ -433,18 +440,68 @@ public class SimSync : MonoBehaviour
         }
     }
 
-    private void DisableDriveScript()
+    // Undo the scene ownership changes so the next Play session starts from
+    // the serialized state. This also drops cached component arrays: with
+    // Enter Play Mode reloads disabled they would otherwise keep referencing
+    // destroyed objects and skip disabling the new suction cups.
+    private void ReleaseControl()
     {
-        if (robot == null)
+        if (!control_taken)
         {
             return;
         }
+        control_taken = false;
+        EnableSuctionCups();
+        EnableDriveScript();
+
+        suction_cups = null;
+        suction_cup_colliders = null;
+        suction_cup_was_enabled = null;
+        suction_collider_was_enabled = null;
+        drive_scripts = null;
+        drive_script_was_enabled = null;
+        obstacle_lines.Clear();
+        obstacle_root = null;
+        runtime_material = null;
+    }
+
+    private void DisableDriveScript()
+    {
+        if (robot == null || drive_scripts_disabled)
+        {
+            return;
+        }
+        drive_scripts_disabled = true;
 
         // Robot.cs drives the Rigidbody from input and re-applies its rotation
         // every FixedUpdate; once the simulator owns the robot it must not run.
-        foreach (Robot drive in robot.GetComponentsInChildren<Robot>(true))
+        drive_scripts = robot.GetComponentsInChildren<Robot>(true);
+        drive_script_was_enabled = new bool[drive_scripts.Length];
+        for (int i = 0; i < drive_scripts.Length; i++)
         {
-            drive.enabled = false;
+            drive_script_was_enabled[i] = drive_scripts[i] != null && drive_scripts[i].enabled;
+            if (drive_scripts[i] != null)
+            {
+                drive_scripts[i].enabled = false;
+            }
+        }
+    }
+
+    private void EnableDriveScript()
+    {
+        if (!drive_scripts_disabled || drive_scripts == null)
+        {
+            drive_scripts_disabled = false;
+            return;
+        }
+        drive_scripts_disabled = false;
+        for (int i = 0; i < drive_scripts.Length; i++)
+        {
+            if (drive_scripts[i] != null && drive_script_was_enabled != null &&
+                i < drive_script_was_enabled.Length)
+            {
+                drive_scripts[i].enabled = drive_script_was_enabled[i];
+            }
         }
     }
 
@@ -803,6 +860,10 @@ public class SimSync : MonoBehaviour
                 return null;
             }
             obstacle_lines.Add(line);
+        }
+        if (obstacle_lines[index] == null)
+        {
+            obstacle_lines[index] = CreateLine($"Obstacle ({index})", obstacle_root);
         }
         return obstacle_lines[index];
     }
