@@ -10289,12 +10289,11 @@ MonoBehaviour:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 4175912186066704716}
-  m_Enabled: 0
+  m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: c24ef470e03d2ff669267c817e287b81, type: 3}
   m_Name: 
   m_EditorClassIdentifier: '::'
-  saveFolder: Captures
   outputTexture: {fileID: 8400000, guid: 3c9ba55a55af76cc3858530c091352dd, type: 2}
 --- !u!114 &2105049441712063083
 MonoBehaviour:

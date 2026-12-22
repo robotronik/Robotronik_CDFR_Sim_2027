@@ -1,3 +1,4 @@
+using System;
 using System.Runtime.InteropServices;
 
 /// <summary>
@@ -65,16 +66,11 @@ public static class SimNative
 
     [DllImport(LibName)] public static extern int sim_embed_create();
     [DllImport(LibName)] public static extern void sim_embed_destroy();
-    [DllImport(LibName)] public static extern int sim_embed_create_ok();
     [DllImport(LibName)] public static extern int sim_embed_step();
 
     [DllImport(LibName)] public static extern int sim_embed_start();
     [DllImport(LibName)] public static extern int sim_embed_pause();
     [DllImport(LibName)] public static extern int sim_embed_stop();
-    [DllImport(LibName)] public static extern int sim_embed_reset();
-    [DllImport(LibName)] public static extern int sim_embed_set_mode(int mode);
-    [DllImport(LibName)] public static extern int sim_embed_get_mode();
-    [DllImport(LibName)] public static extern int sim_embed_set_robot_pose(double x, double y, double a);
     [DllImport(LibName)] public static extern int sim_embed_set_opponent(double x, double y, double a);
     [DllImport(LibName)] public static extern int sim_embed_set_robot_color(int color);
     [DllImport(LibName)] public static extern int sim_embed_set_stone(
@@ -98,4 +94,9 @@ public static class SimNative
         out int kind,
         [Out] SimVec2[] corners,
         int max_corners);
+
+    [DllImport(LibName, EntryPoint = "sim_embed_get_log")]
+    private static extern IntPtr native_get_log();
+
+    public static string sim_embed_get_log() => Marshal.PtrToStringUTF8(native_get_log());
 }

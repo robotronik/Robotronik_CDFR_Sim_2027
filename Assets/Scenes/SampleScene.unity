@@ -12324,12 +12324,11 @@ MonoBehaviour:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1474529600}
-  m_Enabled: 0
+  m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: c24ef470e03d2ff669267c817e287b81, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::OnboardCamScript
-  saveFolder: Captures
   outputTexture: {fileID: 8400000, guid: 5455150e09000f1fc8d4c7bfbf369fa1, type: 2}
 --- !u!114 &1474529605
 MonoBehaviour:
@@ -12338,7 +12337,7 @@ MonoBehaviour:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1474529600}
-  m_Enabled: 0
+  m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: b5e9340e69374545bfdc6aa02bdee7a8, type: 3}
   m_Name: 
