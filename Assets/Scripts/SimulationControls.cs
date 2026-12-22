@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -10,6 +11,7 @@ public class SimulationControls : MonoBehaviour
 {
     private const float ButtonWidth = 140f;
     private const float TeamButtonWidth = 190f;
+    private const float BlurButtonWidth = 170f;
     private const float ButtonHeight = 48f;
     private const float Spacing = 10f;
     private const float Margin = 20f;
@@ -17,6 +19,10 @@ public class SimulationControls : MonoBehaviour
     private Image team_image;
     private Text team_text;
     private int displayed_color = -1;
+    private Image blur_image;
+    private Text blur_text;
+    private Transform[] blur_colliders;
+    private bool blur_enabled;
     private bool native_missing;
 
     private void Start()
@@ -43,6 +49,62 @@ public class SimulationControls : MonoBehaviour
         team_image = team_button.targetGraphic as Image;
         team_text = team_button.GetComponentInChildren<Text>();
         RefreshTeamButton();
+
+        Button blur_button = CreateButtonAt(
+            row,
+            "Blur: OFF",
+            new Color(0.35f, 0.35f, 0.35f),
+            ButtonWidth * 3f + TeamButtonWidth + Spacing * 4f,
+            BlurButtonWidth,
+            ToggleBlur);
+        blur_image = blur_button.targetGraphic as Image;
+        blur_text = blur_button.GetComponentInChildren<Text>();
+        ResolveBlurColliders();
+        RefreshBlurButton();
+    }
+
+    private void ResolveBlurColliders()
+    {
+        List<Transform> found = new List<Transform>();
+        foreach (Transform candidate in FindObjectsByType<Transform>(
+                     FindObjectsInactive.Include,
+                     FindObjectsSortMode.None))
+        {
+            if (candidate.name == "BlurCollider")
+            {
+                found.Add(candidate);
+            }
+        }
+        blur_colliders = found.ToArray();
+        blur_enabled = blur_colliders.Length > 0 && blur_colliders[0].gameObject.activeSelf;
+    }
+
+    private void ToggleBlur()
+    {
+        blur_enabled = !blur_enabled;
+        if (blur_colliders != null)
+        {
+            foreach (Transform collider in blur_colliders)
+            {
+                if (collider != null)
+                {
+                    collider.gameObject.SetActive(blur_enabled);
+                }
+            }
+        }
+        RefreshBlurButton();
+    }
+
+    private void RefreshBlurButton()
+    {
+        if (blur_text == null || blur_image == null)
+        {
+            return;
+        }
+        blur_text.text = blur_enabled ? "Blur: ON" : "Blur: OFF";
+        blur_image.color = blur_enabled
+            ? new Color(0.16f, 0.55f, 0.25f)
+            : new Color(0.35f, 0.35f, 0.35f);
     }
 
     private void Update()
@@ -115,7 +177,7 @@ public class SimulationControls : MonoBehaviour
         rt.pivot = new Vector2(0f, 0f);
         rt.anchoredPosition = new Vector2(Margin, Margin);
         rt.sizeDelta = new Vector2(
-            ButtonWidth * 3f + TeamButtonWidth + Spacing * 3f,
+            ButtonWidth * 3f + TeamButtonWidth + BlurButtonWidth + Spacing * 4f,
             ButtonHeight);
         return rt;
     }
@@ -128,13 +190,30 @@ public class SimulationControls : MonoBehaviour
         float width,
         Action onClick)
     {
+        return CreateButtonAt(
+            parent,
+            label,
+            color,
+            index * (ButtonWidth + Spacing),
+            width,
+            onClick);
+    }
+
+    private static Button CreateButtonAt(
+        RectTransform parent,
+        string label,
+        Color color,
+        float x,
+        float width,
+        Action onClick)
+    {
         GameObject go = new GameObject(label + "Button", typeof(RectTransform));
         RectTransform rt = go.GetComponent<RectTransform>();
         rt.SetParent(parent, false);
         rt.anchorMin = new Vector2(0f, 0f);
         rt.anchorMax = new Vector2(0f, 0f);
         rt.pivot = new Vector2(0f, 0f);
-        rt.anchoredPosition = new Vector2(index * (ButtonWidth + Spacing), 0f);
+        rt.anchoredPosition = new Vector2(x, 0f);
         rt.sizeDelta = new Vector2(width, ButtonHeight);
 
         Image image = go.AddComponent<Image>();

@@ -19,6 +19,7 @@ public class SimSync : MonoBehaviour
     private const int StoneBufferSize = 256;
     private const int PathBufferSize = 256;
     private const int ObstacleCornerBufferSize = 16;
+    private const string OverlayLayerName = "Overlay";
 
     [Header("Robot and opponent")]
     [SerializeField] private Transform robot;
@@ -51,18 +52,26 @@ public class SimSync : MonoBehaviour
     [SerializeField] private float stone_heading_offset = 0f;
     [SerializeField] private float stone_base_height = 0.055f;
     [SerializeField] private float stone_height_step = 0.11f;
-    [Tooltip("Make synced bodies kinematic once the simulator is running, so Unity physics cannot fight the sim poses.")]
-    [SerializeField] private bool freeze_physics = true;
 
     private readonly List<Transform> stone_pool = new List<Transform>();
+    private readonly Dictionary<StoneKey, Transform> stone_bindings = new Dictionary<StoneKey, Transform>();
+    private readonly HashSet<StoneKey> seen_stone_keys = new HashSet<StoneKey>();
+    private readonly List<StoneKey> stale_stone_keys = new List<StoneKey>();
+    private readonly List<Transform> free_stones = new List<Transform>();
     private readonly List<LineRenderer> obstacle_lines = new List<LineRenderer>();
     private Transform obstacle_root;
+    private int overlay_layer = -1;
     private Material runtime_material;
     private bool control_taken;
     private bool opponent_manual;
     private int last_color_team = -1;
+    private Rigidbody robot_body;
     private Rigidbody opponent_body;
     private Robot opponent_driver;
+    private Transform robot_blue_tag;
+    private Transform robot_yellow_tag;
+    private Transform opponent_blue_tag;
+    private Transform opponent_yellow_tag;
     private bool native_created;
     private bool native_failed;
     private bool has_logged_missing_library;
@@ -95,6 +104,7 @@ public class SimSync : MonoBehaviour
         ReleaseControl();
         ResolveLinks();
         PrepareVisualisation();
+        BuildStonePool();
         native_failed = false;
         if (!native_created)
         {
@@ -177,6 +187,9 @@ public class SimSync : MonoBehaviour
         }
         try
         {
+            // A script reload during Play Mode restores the backup scene, which
+            // can re-enable the suction cup components after TakeControl ran.
+            EnsureSuctionCupsDisabled();
             if (SimNative.sim_embed_get_info(out info) != 0)
             {
                 HandleOpponentSideSwitch();
@@ -184,6 +197,7 @@ public class SimSync : MonoBehaviour
                 {
                     PushOpponentToSim();
                 }
+                PushLooseStonesToSim();
             }
             SimNative.sim_embed_step();
             if (SimNative.sim_embed_get_info(out info) != 0)
@@ -213,11 +227,26 @@ public class SimSync : MonoBehaviour
         }
         foreach (Transform stone in stones)
         {
-            if (stone != null && !stone_pool.Contains(stone))
+            if (stone != null && HasActiveParent(stone) && !stone_pool.Contains(stone))
             {
                 stone_pool.Add(stone);
             }
         }
+    }
+
+    // Scene stones parked under inactive parents (the decorative Castle groups)
+    // cannot be shown by just toggling the stone itself, so leave them out of
+    // the pool; the prefab fallback supplies any extra instances instead.
+    private static bool HasActiveParent(Transform target)
+    {
+        for (Transform parent = target.parent; parent != null; parent = parent.parent)
+        {
+            if (!parent.gameObject.activeSelf)
+            {
+                return false;
+            }
+        }
+        return true;
     }
 
     private void ResolveLinks()
@@ -242,6 +271,14 @@ public class SimSync : MonoBehaviour
                 opponent = found.transform;
             }
         }
+        if (robot != null)
+        {
+            robot_body = robot.GetComponent<Rigidbody>();
+            if (robot_body == null)
+            {
+                robot_body = robot.GetComponentInChildren<Rigidbody>(true);
+            }
+        }
         if (opponent != null)
         {
             opponent_driver = opponent.GetComponentInChildren<Robot>(true);
@@ -252,6 +289,27 @@ public class SimSync : MonoBehaviour
             }
             opponent_manual = opponent_driver != null && opponent_driver.enabled;
         }
+
+        robot_blue_tag = FindDescendant(robot, "BlueTag");
+        robot_yellow_tag = FindDescendant(robot, "YellowTag");
+        opponent_blue_tag = FindDescendant(opponent, "BlueTag");
+        opponent_yellow_tag = FindDescendant(opponent, "YellowTag");
+    }
+
+    private static Transform FindDescendant(Transform root, string object_name)
+    {
+        if (root == null)
+        {
+            return null;
+        }
+        foreach (Transform candidate in root.GetComponentsInChildren<Transform>(true))
+        {
+            if (candidate != root && candidate.name == object_name)
+            {
+                return candidate;
+            }
+        }
+        return null;
     }
 
     private void PrepareVisualisation()
@@ -262,6 +320,7 @@ public class SimSync : MonoBehaviour
         {
             path_line = CreateLine("PathLine", parent);
         }
+        path_line.gameObject.layer = ResolveOverlayLayer();
         path_line.useWorldSpace = true;
 
         if (draw_obstacles)
@@ -303,9 +362,28 @@ public class SimSync : MonoBehaviour
         return runtime_material;
     }
 
+    // Debug lines live on the Overlay layer: the onboard camera excludes that
+    // layer (its culling mask is set in the scene) while the main view sees it.
+    private int ResolveOverlayLayer()
+    {
+        if (overlay_layer < 0)
+        {
+            overlay_layer = LayerMask.NameToLayer(OverlayLayerName);
+            if (overlay_layer < 0)
+            {
+                Debug.LogWarning(
+                    $"SimSync: layer '{OverlayLayerName}' not found; debug lines stay on Default.",
+                    this);
+                overlay_layer = 0;
+            }
+        }
+        return overlay_layer;
+    }
+
     private LineRenderer CreateLine(string line_name, Transform parent)
     {
         GameObject go = new GameObject(line_name);
+        go.layer = ResolveOverlayLayer();
         go.transform.SetParent(parent, false);
         LineRenderer line = go.AddComponent<LineRenderer>();
         line.useWorldSpace = true;
@@ -335,12 +413,9 @@ public class SimSync : MonoBehaviour
         DisableSuctionCups();
         DisableDriveScript();
 
-        if (!freeze_physics)
-        {
-            return;
-        }
-
-        FreezeBody(robot != null ? robot.gameObject : null);
+        // The robot keeps an active Rigidbody so it collides with loose stones
+        // (and the manually driven opponent) instead of being kinematic.
+        PrepareRobotBody();
         if (opponent_manual)
         {
             PrepareOpponentBody();
@@ -349,23 +424,41 @@ public class SimSync : MonoBehaviour
         {
             FreezeBody(opponent != null ? opponent.gameObject : null);
         }
-        foreach (Transform stone in stone_pool)
-        {
-            if (stone != null)
-            {
-                FreezeBody(stone.gameObject);
-            }
-        }
+        ResetStoneAssignments();
     }
 
     private void CacheSuctionCups()
     {
-        if (robot == null || suction_cups != null)
+        if (suction_cups != null && suction_cups.Length > 0 && suction_cup_colliders != null)
         {
-            return;
+            bool valid = true;
+            for (int i = 0; i < suction_cups.Length; i++)
+            {
+                if (suction_cups[i] == null)
+                {
+                    valid = false;
+                    break;
+                }
+            }
+            if (valid)
+            {
+                return;
+            }
         }
 
-        suction_cups = robot.GetComponentsInChildren<SuctionCup>(true);
+        // Prefer the robot hierarchy, but fall back to a scene lookup so a
+        // missing/stale robot reference cannot leave the cups armed.
+        SuctionCup[] found = null;
+        if (robot != null)
+        {
+            found = robot.GetComponentsInChildren<SuctionCup>(true);
+        }
+        if (found == null || found.Length == 0)
+        {
+            found = FindObjectsByType<SuctionCup>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+        }
+        suction_cups = found ?? new SuctionCup[0];
+
         suction_cup_was_enabled = new bool[suction_cups.Length];
         List<Collider> colliders = new List<Collider>();
         for (int i = 0; i < suction_cups.Length; i++)
@@ -388,12 +481,20 @@ public class SimSync : MonoBehaviour
 
     private void DisableSuctionCups()
     {
-        if (robot == null)
+        CacheSuctionCups();
+        if (suction_cups_disabled)
         {
             return;
         }
+        EnsureSuctionCupsDisabled();
+    }
+
+    // Idempotent: also called every tick so the cups stay off even if a script
+    // reload restores the pre-Play component state behind TakeControl's back.
+    private void EnsureSuctionCupsDisabled()
+    {
         CacheSuctionCups();
-        if (suction_cups_disabled)
+        if (suction_cups == null)
         {
             return;
         }
@@ -401,17 +502,29 @@ public class SimSync : MonoBehaviour
 
         for (int i = 0; i < suction_cups.Length; i++)
         {
-            if (suction_cups[i] != null)
+            SuctionCup cup = suction_cups[i];
+            if (cup == null)
             {
-                suction_cups[i].Release();
-                suction_cups[i].enabled = false;
+                continue;
             }
+            // Hide any fake-grab stone even if the component itself was already
+            // disabled (a held child can survive a scene backup restore).
+            cup.Release();
+            if (cup.enabled)
+            {
+                cup.enabled = false;
+            }
+        }
+        if (suction_cup_colliders == null)
+        {
+            return;
         }
         for (int i = 0; i < suction_cup_colliders.Length; i++)
         {
-            if (suction_cup_colliders[i] != null)
+            Collider cup_collider = suction_cup_colliders[i];
+            if (cup_collider != null && cup_collider.enabled)
             {
-                suction_cup_colliders[i].enabled = false;
+                cup_collider.enabled = false;
             }
         }
     }
@@ -460,6 +573,7 @@ public class SimSync : MonoBehaviour
         suction_collider_was_enabled = null;
         drive_scripts = null;
         drive_script_was_enabled = null;
+        ClearStoneBindings();
         obstacle_lines.Clear();
         obstacle_root = null;
         runtime_material = null;
@@ -505,6 +619,28 @@ public class SimSync : MonoBehaviour
         }
     }
 
+    private void PrepareRobotBody()
+    {
+        if (robot == null)
+        {
+            return;
+        }
+        if (robot_body == null)
+        {
+            robot_body = robot.GetComponent<Rigidbody>();
+        }
+        if (robot_body == null)
+        {
+            return;
+        }
+        robot_body.isKinematic = false;
+        robot_body.useGravity = false;
+        robot_body.constraints = RigidbodyConstraints.FreezePositionY |
+                                 RigidbodyConstraints.FreezeRotationX |
+                                 RigidbodyConstraints.FreezeRotationZ;
+        robot_body.interpolation = RigidbodyInterpolation.None;
+    }
+
     private void PrepareOpponentBody()
     {
         if (opponent == null)
@@ -534,8 +670,11 @@ public class SimSync : MonoBehaviour
         }
         foreach (Rigidbody body in target.GetComponentsInChildren<Rigidbody>(true))
         {
-            body.linearVelocity = Vector3.zero;
-            body.angularVelocity = Vector3.zero;
+            if (!body.isKinematic)
+            {
+                body.linearVelocity = Vector3.zero;
+                body.angularVelocity = Vector3.zero;
+            }
             body.isKinematic = true;
             body.useGravity = false;
             // The scene's constraints are expressed in the tilted inertia frame,
@@ -564,12 +703,25 @@ public class SimSync : MonoBehaviour
 
     private void ApplyCurrentState()
     {
+        ApplyTeamTags(info.color_team);
+
         if (robot != null)
         {
             SetWorldPose(
                 robot,
                 ToWorld((float)info.robot_x, (float)info.robot_y, robot.position.y),
                 HeadingToRotation((float)info.robot_a, heading_offset));
+            if (robot_body != null && !robot_body.isKinematic)
+            {
+                robot_body.linearVelocity = new Vector3(
+                    (float)info.vel_x * position_scale,
+                    0f,
+                    (float)info.vel_y * position_scale);
+                robot_body.angularVelocity = new Vector3(
+                    0f,
+                    -(float)info.vel_a * Mathf.Deg2Rad,
+                    0f);
+            }
         }
 
         if (!opponent_manual)
@@ -627,6 +779,29 @@ public class SimSync : MonoBehaviour
             HeadingToRotation(a, heading_offset));
     }
 
+    // Each robot carries both tag meshes so the team side can be swapped by
+    // toggling the active child; the opponent always shows the opposite colour.
+    private void ApplyTeamTags(int color)
+    {
+        if (color != 1 && color != 2)
+        {
+            return;
+        }
+        bool blue = color == 1;
+        SetTagActive(robot_blue_tag, blue);
+        SetTagActive(robot_yellow_tag, !blue);
+        SetTagActive(opponent_blue_tag, !blue);
+        SetTagActive(opponent_yellow_tag, blue);
+    }
+
+    private static void SetTagActive(Transform tag, bool active)
+    {
+        if (tag != null && tag.gameObject.activeSelf != active)
+        {
+            tag.gameObject.SetActive(active);
+        }
+    }
+
     private void HandleOpponentSideSwitch()
     {
         int color = info.color_team;
@@ -681,69 +856,226 @@ public class SimSync : MonoBehaviour
         SimNative.sim_embed_set_opponent(x_mm, y_mm, a_deg);
     }
 
-    // Full StoneObject list from the embedded simulator.
+    private static bool IsLooseStoneKind(int kind)
+    {
+        // 1 = loose on table, 2 = wall zone, 3 = tower zone. Quarry stones and
+        // stones carried by the robot stay pose-driven by the simulator.
+        return kind == 1 || kind == 2 || kind == 3;
+    }
+
+    // Stones are matched by their container identity (kind, zone, slot) so the
+    // snapshot ordering can change when a stone is picked up or built without
+    // swapping the physics objects. Loose stones are owned by Unity physics;
+    // their poses are pushed back to the simulator before each tick.
     private void ApplyStones(int count)
     {
         int available = Mathf.Min(count, stone_buffer.Length);
+        seen_stone_keys.Clear();
         for (int i = 0; i < available; i++)
         {
-            Transform stone = EnsurePoolStone(i);
-            if (stone == null)
+            SimNative.SimStone pose = stone_buffer[i];
+            seen_stone_keys.Add(new StoneKey(pose.kind, pose.zone, pose.slot));
+        }
+
+        // Free transforms whose stone disappeared before binding new keys, so
+        // picked-up stones hand their existing objects to carried/built stones
+        // instead of growing the pool.
+        ReleaseStaleStoneBindings();
+
+        for (int i = 0; i < available; i++)
+        {
+            SimNative.SimStone pose = stone_buffer[i];
+            StoneKey key = new StoneKey(pose.kind, pose.zone, pose.slot);
+
+            if (!stone_bindings.TryGetValue(key, out Transform stone) || stone == null)
             {
+                stone = AcquirePoolStone();
+                if (stone == null)
+                {
+                    continue;
+                }
+                stone_bindings[key] = stone;
+                ConfigureStoneBody(stone, IsLooseStoneKind(pose.kind));
+                PlaceStoneFromSim(stone, pose);
                 continue;
             }
+
             if (!stone.gameObject.activeSelf)
             {
                 stone.gameObject.SetActive(true);
             }
-
-            SimNative.SimStone pose = stone_buffer[i];
-            float height = (pose.vertical != 0 ? 0.160f : stone_base_height) +
-                           pose.heightLevel * stone_height_step;
-            Quaternion heading = HeadingToRotation((float)pose.a, stone_heading_offset);
-            if (pose.vertical != 0)
+            if (!IsLooseStoneKind(pose.kind))
             {
-                // Stone stands on its long edge: tilt its +Z length axis to +Y
-                // before applying the table heading.
-                heading = heading * Quaternion.Euler(90f, 0f, 0f);
+                PlaceStoneFromSim(stone, pose);
             }
-            SetWorldPose(stone, ToWorld((float)pose.x, (float)pose.y, height), heading);
         }
-
-        DeactivateStonesFrom(available);
     }
 
-    private void DeactivateStonesFrom(int count)
+    private void PlaceStoneFromSim(Transform stone, SimNative.SimStone pose)
     {
-        for (int i = count; i < stone_pool.Count; i++)
+        float height = (pose.vertical != 0 ? 0.160f : stone_base_height) +
+                       pose.heightLevel * stone_height_step;
+        Quaternion heading = HeadingToRotation((float)pose.a, stone_heading_offset);
+        if (pose.vertical != 0)
         {
-            Transform stone = stone_pool[i];
-            if (stone != null && stone.gameObject.activeSelf)
+            // Stone stands on its long edge: tilt its +Z length axis to +Y
+            // before applying the table heading.
+            heading = heading * Quaternion.Euler(90f, 0f, 0f);
+        }
+        SetWorldPose(stone, ToWorld((float)pose.x, (float)pose.y, height), heading);
+    }
+
+    private void ConfigureStoneBody(Transform stone, bool loose)
+    {
+        if (stone == null)
+        {
+            return;
+        }
+        if (!stone.gameObject.activeSelf)
+        {
+            stone.gameObject.SetActive(true);
+        }
+        Rigidbody body = stone.GetComponent<Rigidbody>();
+        if (!loose)
+        {
+            FreezeBody(stone.gameObject);
+            return;
+        }
+        if (body == null)
+        {
+            return;
+        }
+        body.isKinematic = false;
+        body.linearVelocity = Vector3.zero;
+        body.angularVelocity = Vector3.zero;
+        body.useGravity = true;
+        body.constraints = RigidbodyConstraints.None;
+        body.interpolation = RigidbodyInterpolation.None;
+        body.WakeUp();
+    }
+
+    private Transform AcquirePoolStone()
+    {
+        while (free_stones.Count > 0)
+        {
+            int last = free_stones.Count - 1;
+            Transform stone = free_stones[last];
+            free_stones.RemoveAt(last);
+            if (stone != null)
+            {
+                return stone;
+            }
+        }
+        Transform created = CreateStoneInstance($"SimStone ({stone_pool.Count})");
+        if (created != null)
+        {
+            stone_pool.Add(created);
+        }
+        return created;
+    }
+
+    private void ReleaseStaleStoneBindings()
+    {
+        stale_stone_keys.Clear();
+        foreach (StoneKey key in stone_bindings.Keys)
+        {
+            if (!seen_stone_keys.Contains(key))
+            {
+                stale_stone_keys.Add(key);
+            }
+        }
+        foreach (StoneKey key in stale_stone_keys)
+        {
+            Transform stone = stone_bindings[key];
+            stone_bindings.Remove(key);
+            if (stone == null)
+            {
+                continue;
+            }
+            if (stone.gameObject.activeSelf)
             {
                 stone.gameObject.SetActive(false);
             }
+            FreezeBody(stone.gameObject);
+            free_stones.Add(stone);
         }
     }
 
-    private Transform EnsurePoolStone(int index)
+    private void ResetStoneAssignments()
     {
-        while (stone_pool.Count <= index)
+        ClearStoneBindings();
+        foreach (Transform stone in stone_pool)
         {
-            Transform created = CreateStoneInstance($"SimStone ({stone_pool.Count})");
-            if (created == null)
+            if (stone == null)
             {
-                return null;
+                continue;
             }
-            stone_pool.Add(created);
+            if (stone.gameObject.activeSelf)
+            {
+                stone.gameObject.SetActive(false);
+            }
+            FreezeBody(stone.gameObject);
+            free_stones.Add(stone);
         }
+    }
 
-        Transform stone = stone_pool[index];
-        if (stone == null)
+    private void ClearStoneBindings()
+    {
+        stone_bindings.Clear();
+        seen_stone_keys.Clear();
+        stale_stone_keys.Clear();
+        free_stones.Clear();
+    }
+
+    private void PushLooseStonesToSim()
+    {
+        if (Mathf.Abs(position_scale) < 1e-9f)
         {
-            stone = CreateStoneInstance($"SimStone ({index})");
-            stone_pool[index] = stone;
+            return;
         }
-        return stone;
+        foreach (KeyValuePair<StoneKey, Transform> pair in stone_bindings)
+        {
+            StoneKey key = pair.Key;
+            if (!IsLooseStoneKind(key.kind))
+            {
+                continue;
+            }
+            Transform stone = pair.Value;
+            if (stone == null || !stone.gameObject.activeInHierarchy)
+            {
+                continue;
+            }
+            Vector3 position = stone.position;
+            Rigidbody body = stone.GetComponent<Rigidbody>();
+            if (body != null)
+            {
+                position = body.position;
+            }
+
+            // Recover the table heading from the stone's local +X axis projected
+            // on the table plane; this also works when a stone stands upright.
+            Vector3 right = stone.right;
+            right.y = 0f;
+            float yaw = 0f;
+            if (right.sqrMagnitude > 1e-6f)
+            {
+                yaw = Mathf.Atan2(-right.z, right.x) * Mathf.Rad2Deg;
+            }
+            else
+            {
+                Vector3 forward = stone.forward;
+                forward.y = 0f;
+                if (forward.sqrMagnitude > 1e-6f)
+                {
+                    yaw = Mathf.Atan2(forward.x, forward.z) * Mathf.Rad2Deg;
+                }
+            }
+
+            float x_mm = position.x / position_scale;
+            float y_mm = position.z / position_scale;
+            float a_deg = Mathf.DeltaAngle(0f, heading_offset - yaw);
+            SimNative.sim_embed_set_stone(key.kind, key.zone, key.slot, x_mm, y_mm, a_deg);
+        }
     }
 
     private Transform CreateStoneInstance(string stone_name)
@@ -764,10 +1096,7 @@ public class SimSync : MonoBehaviour
         }
 
         instance.name = stone_name;
-        if (freeze_physics)
-        {
-            FreezeBody(instance);
-        }
+        FreezeBody(instance);
         return instance.transform;
     }
 
@@ -890,5 +1219,40 @@ public class SimSync : MonoBehaviour
     private static Quaternion HeadingToRotation(float heading_deg, float offset_deg)
     {
         return Quaternion.Euler(0f, offset_deg - heading_deg, 0f);
+    }
+
+    private struct StoneKey : IEquatable<StoneKey>
+    {
+        public readonly int kind;
+        public readonly int zone;
+        public readonly int slot;
+
+        public StoneKey(int kind, int zone, int slot)
+        {
+            this.kind = kind;
+            this.zone = zone;
+            this.slot = slot;
+        }
+
+        public bool Equals(StoneKey other)
+        {
+            return kind == other.kind && zone == other.zone && slot == other.slot;
+        }
+
+        public override bool Equals(object obj)
+        {
+            return obj is StoneKey other && Equals(other);
+        }
+
+        public override int GetHashCode()
+        {
+            unchecked
+            {
+                int hash = kind;
+                hash = hash * 397 + zone;
+                hash = hash * 397 + slot;
+                return hash;
+            }
+        }
     }
 }

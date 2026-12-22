@@ -33,6 +33,9 @@ public static class SimNative
         public int heightLevel;
         public int vertical;
         public int carrying;
+        public int kind;
+        public int zone;
+        public int slot;
     }
 
     [StructLayout(LayoutKind.Sequential)]
@@ -74,6 +77,13 @@ public static class SimNative
     [DllImport(LibName)] public static extern int sim_embed_set_robot_pose(double x, double y, double a);
     [DllImport(LibName)] public static extern int sim_embed_set_opponent(double x, double y, double a);
     [DllImport(LibName)] public static extern int sim_embed_set_robot_color(int color);
+    [DllImport(LibName)] public static extern int sim_embed_set_stone(
+        int kind,
+        int zone,
+        int slot,
+        double x,
+        double y,
+        double a);
 
     [DllImport(LibName)] public static extern int sim_embed_get_info(out SimRobotInfo info);
     [DllImport(LibName)] public static extern int sim_embed_get_stones([Out] SimStone[] stones, int capacity);
