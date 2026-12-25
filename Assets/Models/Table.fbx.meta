@@ -8,12 +8,12 @@ ModelImporter:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
       name: Black
-    second: {fileID: 2100000, guid: b9d3ffe471c0bdab78868ab6bab0a7f5, type: 2}
+    second: {fileID: 2100000, guid: 46d8dbbf4c335ea3faee146e6ac5a080, type: 2}
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
       name: Blue
-    second: {fileID: 2100000, guid: 992dcaaccda2fbbc0adaa63129e3f73e, type: 2}
+    second: {fileID: 2100000, guid: 8a56cf8a28ea670ffa9683593e0bc453, type: 2}
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
@@ -28,12 +28,12 @@ ModelImporter:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
       name: Temperature
-    second: {fileID: 2100000, guid: 6d3682bb4b69e4efeb147b85f940eeb6, type: 2}
+    second: {fileID: 2100000, guid: 50a1825c0952244d5bef1b65d629bea7, type: 2}
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
       name: Temperature.001
-    second: {fileID: 2100000, guid: ce1e49e648c4cb92389f86bfba6c7037, type: 2}
+    second: {fileID: 2100000, guid: 50a1825c0952244d5bef1b65d629bea7, type: 2}
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule

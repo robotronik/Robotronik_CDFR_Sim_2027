@@ -8,17 +8,17 @@ ModelImporter:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
       name: Black.001
-    second: {fileID: 2100000, guid: 4231aceb05258aa5184636880912ef2a, type: 2}
+    second: {fileID: 2100000, guid: 46d8dbbf4c335ea3faee146e6ac5a080, type: 2}
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
       name: White.001
-    second: {fileID: 2100000, guid: 146842d44bf7c7c64b1b51f8a8f98b3c, type: 2}
+    second: {fileID: 2100000, guid: 50a1825c0952244d5bef1b65d629bea7, type: 2}
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
       name: Yellow
-    second: {fileID: 2100000, guid: a090e6398bd7ff8ba8fed6e1af34e300, type: 2}
+    second: {fileID: 2100000, guid: 0bdadc292e1b232689a9e4ed2183b8c3, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0
